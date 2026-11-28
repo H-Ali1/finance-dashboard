@@ -7,6 +7,7 @@ import Income from "./components/Income";
 import Insights from "./components/Insights";
 import NetWorth from "./components/NetWorth";
 import Rules from "./components/Rules";
+import Report from "./components/Report";
 import Spending from "./components/Spending";
 import Subscriptions from "./components/Subscriptions";
 import Transactions from "./components/Transactions";
@@ -18,6 +19,7 @@ const TABS = [
   { key: "overview", label: "Overview" },
   { key: "insights", label: "Needs fixing" },
   { key: "spending", label: "Spending" },
+  { key: "report", label: "Monthly report" },
   { key: "subscriptions", label: "Subscriptions" },
   { key: "income", label: "Income" },
   { key: "cashflow", label: "Cash flow" },
@@ -135,6 +137,7 @@ export default function App() {
             {tab === "overview" && <Dashboard onNavigate={setTab} />}
             {tab === "insights" && <Insights />}
             {tab === "spending" && <Spending />}
+            {tab === "report" && <Report />}
             {tab === "subscriptions" && <Subscriptions />}
             {tab === "income" && <Income />}
             {tab === "cashflow" && <Cashflow />}

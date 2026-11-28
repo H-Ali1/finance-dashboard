@@ -33,6 +33,9 @@ Assistant App.
 ## Features
 
 - ✅ **Spending:** where the money goes, by category and merchant, month by month
+- ✅ **Monthly report:** a pie chart and a tally per category, each opening to
+  the payments behind it, with checks on the total: transfers or card
+  repayments counted as spending, the same payment twice, gaps in the data
 - ✅ **Budgets:** monthly limits per category, and how this month is tracking
 - ✅ **Subscriptions and bills:** found automatically, with price rises,
   duplicates and stopped payments flagged

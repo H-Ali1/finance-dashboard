@@ -114,8 +114,78 @@ export interface CategoryRow {
 export interface SpendingBreakdown {
   start: string;
   end: string;
+  /** Every category, so it matches Cash flow: refunds can take one below nothing. */
   total_spend: number;
   categories: CategoryRow[];
+  /** Categories where refunds came to more than was spent: in the total, with no bar. */
+  refunds_outweigh?: { category: string; total: number }[];
+}
+
+/** One payment in the monthly report. `amount` is what it adds to spending: a refund is negative. */
+export interface ReportLine {
+  id: number;
+  date: string;
+  amount: number;
+  merchant: string;
+  description: string;
+  account: string;
+  category: string;
+  set_by: string;
+  status: string;
+}
+
+export interface ReportCategory {
+  category: string;
+  total: number;
+  /** Of the month's spending; null for a category refunds took below nothing. */
+  share: number | null;
+  payments: number;
+  refunds: number;
+  merchants: { merchant: string; merchant_key: string; total: number; payments: number }[];
+  transactions: ReportLine[];
+}
+
+/** What a payment a check lists can be told. */
+export type ReportAction = "transfer" | "spending" | "leave_out" | "category" | "mine" | "fine";
+
+export interface ReportCheck {
+  key: string;
+  status: "ok" | "warn" | "info";
+  title: string;
+  detail: string;
+  amount: number | null;
+  transactions: ReportLine[];
+  actions: ReportAction[];
+}
+
+export interface MonthReport {
+  month: string;
+  start: string;
+  end: string;
+  complete: boolean;
+  /** The last day counted: the month's end, or today while it's still going. */
+  through: string;
+  totals: {
+    spending: number;
+    money_out: number;
+    spent_before_refunds: number;
+    refunds: number;
+    payments: number;
+    typical: number | null;
+    change_pct: number | null;
+  };
+  categories: ReportCategory[];
+  /** All the money that left your counted accounts, by where it went; adds up to totals.money_out. */
+  money_out: { key: string; label: string; total: number; payments: number; transactions: ReportLine[] }[];
+  checks: ReportCheck[];
+  to_check: number;
+}
+
+export interface ReportMonth {
+  month: string;
+  spending: number;
+  payments: number;
+  complete: boolean;
 }
 
 export interface MonthlyTrend {

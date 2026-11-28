@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import datetime as dt
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,6 +13,7 @@ from ..analytics import cashflow as cashflow_mod
 from ..analytics import income as income_mod
 from ..analytics import insights as insights_mod
 from ..analytics import recurring as recurring_mod
+from ..analytics import report as report_mod
 from ..analytics import spending as spending_mod
 from ..analytics.common import month_bounds, month_key
 from ..analytics.networth import compute_networth, networth_history
@@ -100,6 +101,22 @@ def spending_accounts(
 @router.get("/spending/budgets")
 def spending_budgets(month: str | None = None, db: Session = Depends(get_db)) -> dict:
     return spending_mod.budget_status(db, month)
+
+
+@router.get("/report/months")
+def report_months(db: Session = Depends(get_db)) -> dict:
+    """Months with spending, newest first, for picking a report."""
+    return {"months": report_mod.report_months(db)}
+
+
+@router.get("/report")
+def month_report(
+    month: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    db: Session = Depends(get_db),
+) -> dict:
+    """One month's spending: tallies down to each payment, where all the
+    money out went, and checks on the totals."""
+    return report_mod.month_report(db, month or month_key(dt.date.today()))
 
 
 @router.get("/subscriptions")

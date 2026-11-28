@@ -86,6 +86,15 @@ export default function Spending() {
               }))}
             />
           )}
+          {(breakdown.data.refunds_outweigh ?? []).length > 0 && (
+            <p className="muted tiny" style={{ marginTop: 10 }}>
+              More came back than went out in{" "}
+              {(breakdown.data.refunds_outweigh ?? [])
+                .map((row) => `${row.category} (${money(-row.total)} back)`)
+                .join(", ")}
+              : it lowers the total but has no bar.
+            </p>
+          )}
         </Card>
 
         <Card title="By account" hint="Which card or account it came off">
