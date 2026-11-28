@@ -33,25 +33,33 @@ def category_breakdown(db: Session, start: dt.date, end: dt.date) -> dict:
         if value := spend_value(txn):
             totals[txn.category] += value
             counts[txn.category] += 1
-    # A month where refunds outweigh spending in a category leaves nothing to show.
-    totals = {category: amount for category, amount in totals.items() if amount > 0}
-
+    # Every category counts towards the total, as on Cash flow: refunds for
+    # something bought earlier can push one below nothing, and dropping it
+    # would make this total disagree with every other screen.
     grand = sum(totals.values())
+    # A category with nothing left after refunds has no bar to draw.
+    shown = {category: amount for category, amount in totals.items() if amount > 0}
+    positive = sum(shown.values())
     rows = [
         {
             "category": category,
             "total": to_major(amount),
             "total_minor": amount,
             "transactions": counts[category],
-            "share": round(amount / grand * 100, 1) if grand else 0.0,
+            "share": round(amount / positive * 100, 1) if positive else 0.0,
         }
-        for category, amount in sorted(totals.items(), key=lambda kv: kv[1], reverse=True)
+        for category, amount in sorted(shown.items(), key=lambda kv: kv[1], reverse=True)
     ]
     return {
         "start": start.isoformat(),
         "end": end.isoformat(),
         "total_spend": to_major(grand),
         "categories": rows,
+        "refunds_outweigh": [
+            {"category": category, "total": to_major(amount)}
+            for category, amount in sorted(totals.items(), key=lambda kv: kv[1])
+            if amount < 0
+        ],
     }
 
 
