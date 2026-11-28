@@ -9,9 +9,9 @@ import {
   YAxis,
 } from "recharts";
 
-import { api, useApi } from "../lib/api";
+import { useApi } from "../lib/api";
 import { categoryColor, money, moneyShort, monthLabel, percent } from "../lib/format";
-import type { BudgetStatus, CategoryTrend, SpendingBreakdown } from "../types";
+import type { CategoryTrend, SpendingBreakdown } from "../types";
 import NeedsCategory from "./NeedsCategory";
 import { BarList, Card, ChartTooltip, Empty, ErrorBanner, Loading } from "./ui";
 
@@ -30,7 +30,6 @@ function recentMonths(count: number): string[] {
 export default function Spending() {
   const months = recentMonths(13);
   const [month, setMonth] = useState(months[0]);
-  const [reloadKey, setReloadKey] = useState(0);
   // Bumped when a merchant is categorised, so every total re-reads.
   const [categorised, setCategorised] = useState(0);
 
@@ -40,7 +39,6 @@ export default function Spending() {
     [month, categorised],
   );
   const trend = useApi<CategoryTrend>("/api/spending/by-category-trend?months=6&limit=10", [categorised]);
-  const budgets = useApi<BudgetStatus>(`/api/spending/budgets?month=${month}`, [month, reloadKey, categorised]);
   const accounts = useApi<{ accounts: { account: string; institution: string; total: number }[] }>(
     `/api/spending/accounts?month=${month}`,
     [month],
@@ -192,12 +190,6 @@ export default function Spending() {
         )}
       </Card>
 
-      <BudgetEditor
-        status={budgets.data}
-        categories={rows.map((row) => row.category)}
-        onChange={() => setReloadKey((key) => key + 1)}
-      />
-
       <Card title="Top merchants" hint={`Biggest single destinations in ${monthLabel(month, true)}`}>
         {!merchants.data || merchants.data.merchants.length === 0 ? (
           <Empty>Nothing to show.</Empty>
@@ -232,128 +224,5 @@ export default function Spending() {
         )}
       </Card>
     </div>
-  );
-}
-
-function BudgetEditor({
-  status,
-  categories,
-  onChange,
-}: {
-  status: BudgetStatus | null;
-  categories: string[];
-  onChange: () => void;
-}) {
-  const [category, setCategory] = useState("");
-  const [limit, setLimit] = useState("");
-  const [saving, setSaving] = useState(false);
-
-  const options = Array.from(
-    new Set([...categories, ...(status?.unbudgeted ?? []).map((row) => row.category)]),
-  ).sort();
-
-  const save = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!category || !limit) return;
-    setSaving(true);
-    try {
-      await api.put("/api/budgets", { category, monthly_limit: Number(limit) });
-      setCategory("");
-      setLimit("");
-      onChange();
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const remove = async (name: string) => {
-    await api.del(`/api/budgets/${encodeURIComponent(name)}`);
-    onChange();
-  };
-
-  return (
-    <Card
-      title="Budgets"
-      hint="Projections blend your pace this month with what the category normally costs"
-    >
-      {status && status.budgets.length > 0 ? (
-        <div className="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Category</th>
-                <th className="num">Spent</th>
-                <th className="num">Limit</th>
-                <th className="num">Projected</th>
-                <th className="num">Left</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {status.budgets.map((row) => (
-                <tr key={row.category}>
-                  <td>
-                    <span className="swatch" style={{ background: categoryColor(row.category) }} />
-                    {row.category}
-                    <div className="bar-track" style={{ marginTop: 6, maxWidth: 220 }}>
-                      <div
-                        className="bar-fill"
-                        style={{
-                          width: `${Math.min((row.spent / Math.max(row.limit, 1)) * 100, 100)}%`,
-                          background: row.on_track ? "var(--series-3)" : "var(--status-critical)",
-                        }}
-                      />
-                    </div>
-                  </td>
-                  <td className="num">{money(row.spent)}</td>
-                  <td className="num">{money(row.limit)}</td>
-                  <td className={`num ${row.on_track ? "" : "delta-down"}`}>{money(row.projected)}</td>
-                  <td className={`num ${row.remaining < 0 ? "delta-down" : ""}`}>{money(row.remaining)}</td>
-                  <td className="num">
-                    <button className="btn btn-ghost" onClick={() => remove(row.category)} title="Remove budget">
-                      ✕
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <Empty>No budgets yet. Add one below.</Empty>
-      )}
-
-      <form className="row" style={{ marginTop: 14 }} onSubmit={save}>
-        <select value={category} onChange={(event) => setCategory(event.target.value)}>
-          <option value="">Choose a category…</option>
-          {options.map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
-        <input
-          type="number"
-          min="0"
-          step="5"
-          placeholder="Monthly limit (£)"
-          value={limit}
-          onChange={(event) => setLimit(event.target.value)}
-        />
-        <button className="btn btn-primary" disabled={saving || !category || !limit}>
-          {saving ? "Saving…" : "Set budget"}
-        </button>
-      </form>
-
-      {status && status.unbudgeted.length > 0 && (
-        <div className="muted tiny" style={{ marginTop: 10 }}>
-          Unbudgeted this month:{" "}
-          {status.unbudgeted
-            .slice(0, 6)
-            .map((row) => `${row.category} ${money(row.spent, true)}`)
-            .join(" · ")}
-        </div>
-      )}
-    </Card>
   );
 }

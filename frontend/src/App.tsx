@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import Budgets from "./components/Budgets";
 import Cashflow from "./components/Cashflow";
 import Connections from "./components/Connections";
 import Dashboard from "./components/Dashboard";
@@ -20,6 +21,7 @@ const TABS = [
   { key: "insights", label: "Needs fixing" },
   { key: "spending", label: "Spending" },
   { key: "report", label: "Monthly report" },
+  { key: "budgets", label: "Budgets" },
   { key: "subscriptions", label: "Subscriptions" },
   { key: "income", label: "Income" },
   { key: "cashflow", label: "Cash flow" },
@@ -138,6 +140,7 @@ export default function App() {
             {tab === "insights" && <Insights />}
             {tab === "spending" && <Spending />}
             {tab === "report" && <Report />}
+            {tab === "budgets" && <Budgets />}
             {tab === "subscriptions" && <Subscriptions />}
             {tab === "income" && <Income />}
             {tab === "cashflow" && <Cashflow />}

@@ -424,6 +424,10 @@ tbody tr:hover { background: var(--surface-2); }
   padding-right: 0;
 }
 
+/* A number column ends flush right, so whatever follows it needs room. */
+td.num + td,
+th.num + th { padding-left: 16px; }
+
 .swatch {
   display: inline-block;
   width: 10px;
@@ -453,6 +457,41 @@ table.inner td.actions { padding-right: 0; }
 }
 .link-button:hover { text-decoration: underline; }
 .link-button:focus-visible { outline: 2px solid var(--series-1); outline-offset: 2px; border-radius: 4px; }
+
+/* --- budgets: spent against the limit, with a tick at your usual pace -------------- */
+.pace-track {
+  position: relative;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--grid);
+  max-width: 260px;
+}
+.pace-fill { height: 100%; border-radius: 4px; }
+/* What you'd usually have spent by now. */
+.pace-marker {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text-secondary);
+  border: 1px solid var(--surface-1);
+  box-sizing: content-box;
+}
+.pace-label { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.icon-sm {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  display: inline-grid;
+  place-items: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  flex: none;
+}
+ul.notes { margin: 0; padding-left: 18px; }
+ul.notes li { margin: 4px 0; }
 
 /* --- pie with its legend --------------------------------------------------------- */
 .pie-layout {

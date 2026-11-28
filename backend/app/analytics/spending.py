@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import datetime as dt
 from collections import defaultdict
-from statistics import median
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Budget, Transaction
+from ..models import Transaction
 from ..money import to_major
+from . import budgets as budgets_mod
 from .common import (
     account_map,
     days_in_month,
@@ -20,7 +20,6 @@ from .common import (
     month_key,
     month_keys_back,
     pct_change,
-    project_month_total,
     spend_value,
 )
 
@@ -194,34 +193,9 @@ def budget_status(db: Session, key: str | None = None) -> dict:
     total_days = days_in_month(key)
     elapsed = min(today.day, total_days) if month_key(today) == key else total_days
 
-    # What this category normally costs in a full month, for the projection.
-    # Median across recent months, so one holiday doesn't redefine "normal".
-    history_keys = [k for k in month_keys_back(7) if k != key]
-    history_start, _ = month_bounds(history_keys[0]) if history_keys else (start, end)
-    history: dict[str, dict[str, int]] = defaultdict(lambda: dict.fromkeys(history_keys, 0))
-    for txn in load_transactions(db, start=history_start, end=start - dt.timedelta(days=1)):
-        month = month_key(txn.booked_on)
-        if (value := spend_value(txn)) and month in history_keys:
-            history[txn.category][month] += value
-
-    rows = []
-    for budget in db.scalars(select(Budget).order_by(Budget.category)):
-        used = spent.get(budget.category, 0)
-        past = list(history[budget.category].values()) if budget.category in history else []
-        typical = int(median(past)) if past else 0
-        projected = project_month_total(used, elapsed, total_days, typical)
-        rows.append(
-            {
-                "category": budget.category,
-                "limit": to_major(budget.monthly_limit_minor),
-                "spent": to_major(used),
-                "remaining": to_major(budget.monthly_limit_minor - used),
-                "used_pct": round(used / budget.monthly_limit_minor * 100, 1) if budget.monthly_limit_minor else None,
-                "typical": to_major(typical),
-                "projected": to_major(projected),
-                "on_track": projected <= budget.monthly_limit_minor,
-            }
-        )
+    # Each budget against your own pace through the month, learned from
+    # recent months (budgets.py): rent paid on the 1st isn't overspending.
+    rows = budgets_mod.budget_rows(db, key, min(today, end))
 
     budgeted = {r["category"] for r in rows}
     unbudgeted = [
