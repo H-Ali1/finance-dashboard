@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..analytics import anomalies as anomalies_mod
+from ..analytics import budgets as budgets_mod
 from ..analytics import cashflow as cashflow_mod
 from ..analytics import income as income_mod
 from ..analytics import insights as insights_mod
@@ -101,6 +102,36 @@ def spending_accounts(
 @router.get("/spending/budgets")
 def spending_budgets(month: str | None = None, db: Session = Depends(get_db)) -> dict:
     return spending_mod.budget_status(db, month)
+
+
+@router.get("/budgets/learned")
+def budgets_learned(db: Session = Depends(get_db)) -> dict:
+    """What a month of each category usually looks like, and limits worth setting."""
+    return budgets_mod.learned_summary(db)
+
+
+@router.get("/budgets/weeks")
+def budget_weeks(db: Session = Depends(get_db)) -> dict:
+    """Recent weeks, Monday to Sunday, newest first."""
+    return {"weeks": budgets_mod.weeks(db)}
+
+
+@router.get("/budgets/week")
+def budget_week(start: dt.date | None = None, db: Session = Depends(get_db)) -> dict:
+    """The weekly report for the week holding `start` (this week by default)."""
+    return budgets_mod.week_report(db, start or dt.date.today())
+
+
+@router.get("/budgets/review")
+def budget_review(
+    month: str | None = Query(None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$"),
+    db: Session = Depends(get_db),
+) -> dict:
+    """The month-end review: last month by default."""
+    if month is None:
+        first_of_this = dt.date.today().replace(day=1)
+        month = month_key(first_of_this - dt.timedelta(days=1))
+    return budgets_mod.month_review(db, month)
 
 
 @router.get("/report/months")

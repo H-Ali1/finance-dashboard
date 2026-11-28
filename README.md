@@ -36,7 +36,9 @@ Assistant App.
 - ✅ **Monthly report:** a pie chart and a tally per category, each opening to
   the payments behind it, with checks on the total: transfers or card
   repayments counted as spending, the same payment twice, gaps in the data
-- ✅ **Budgets:** monthly limits per category, and how this month is tracking
+- ✅ **Budgets that learn:** limits suggested from what you usually spend,
+  pace measured against your own month (rent paid on the 1st isn't
+  overspending), and weekly and month-end reports
 - ✅ **Subscriptions and bills:** found automatically, with price rises,
   duplicates and stopped payments flagged
 - ✅ **Rules:** match on the name, amount, account or kind of payment, then
