@@ -11,7 +11,7 @@ COPY frontend/ ./
 RUN npm run build
 
 # --- runtime ------------------------------------------------------------------
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 # TZ: month boundaries and "today" follow UK time, BST included. Home
 # Assistant passes its own time zone to Apps, which overrides this.
