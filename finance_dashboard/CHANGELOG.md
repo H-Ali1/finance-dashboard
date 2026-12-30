@@ -3,6 +3,10 @@
 Home Assistant shows this when an update is available. Releases are added
 automatically by the CI workflow.
 
+## 1.1.12
+
+- Projection uses only what's known; Spending pace chart removed (#29)
+
 ## 1.1.11
 
 - Budgets that learn from your spending, with weekly and month-end reports (#20)
