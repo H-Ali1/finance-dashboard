@@ -8,7 +8,9 @@ as Netflix, and keeps working when a new service launches.
 
 from __future__ import annotations
 
+import calendar
 import datetime as dt
+import re
 from collections import defaultdict
 from itertools import pairwise
 from statistics import median
@@ -32,8 +34,23 @@ _CADENCES = [
     ("yearly", 350, 380, 365),
 ]
 
+# Billed by the calendar: the same day every month (or few), however many days
+# the months between have. The rest are a number of days apart.
+_CALENDAR_MONTHS = {"monthly": 1, "two-monthly": 2, "quarterly": 3, "half-yearly": 6, "yearly": 12}
+# The usual day is worked out from this many recent payments.
+USUAL_DAY_PAYMENTS = 5
+# Weekends and bank holidays move a payment a few days. Further than this from
+# the usual day, the day itself has changed.
+MOVED_DAYS = 7
+
 # Categories where regular spending is normal shopping, not a subscription.
 _NOISY_CATEGORIES = {"Groceries", "Eating Out", "Fuel", "Cash", "Transfers"}
+
+# Categories with both memberships and visits: a cinema's monthly pass, or a
+# film every few months.
+_VISIT_CATEGORIES = {"Entertainment"}
+# A price that moves less than this is the exchange rate, not a new price.
+SAME_PRICE = 0.05
 
 # Rent and the gas bill are recurring, but they aren't things you can cancel on
 # a whim — keeping them apart stops "subscriptions" totals reading as absurd.
@@ -54,6 +71,47 @@ def _classify_cadence(median_gap: float) -> tuple[str, float] | None:
     return None
 
 
+def _on_day(year: int, month: int, day: int) -> dt.date:
+    """That day of the month, or the last one in a shorter month. `month` can
+    run past 12 (or below 1) into the next (or last) year."""
+    year, month = year + (month - 1) // 12, (month - 1) % 12 + 1
+    return dt.date(year, month, min(day, calendar.monthrange(year, month)[1]))
+
+
+def _due_for(paid: dt.date, usual_day: int) -> dt.date:
+    """The due date a payment was for: the nearest one. Rent due on the 1st
+    and taken on the 2nd (or the 31st) was for the 1st."""
+    around = [_on_day(paid.year, paid.month + n, usual_day) for n in (-1, 0, 1)]
+    return min(around, key=lambda due: abs((paid - due).days))
+
+
+def _taken_on(due: dt.date, by_bank: bool) -> dt.date:
+    """When the money goes: most banks take a direct debit or standing order
+    due at a weekend on the Monday, which can be in the next month."""
+    return due + dt.timedelta(days=7 - due.weekday()) if by_bank and due.weekday() >= 5 else due
+
+
+def _usual_day(days: list[dt.date], by_bank: bool) -> int:
+    """The day of the month a bill is due. Banks take payments late (after a
+    weekend), rarely early, so between two days that fit, it's the earlier."""
+    recent = days[-USUAL_DAY_PAYMENTS:]
+
+    def misfit(day: int) -> tuple[int, int, int]:
+        off = [(paid - _taken_on(_due_for(paid, day), by_bank)).days for paid in recent]
+        return sum(map(abs, off)), sum(1 for o in off if o < 0), -day
+
+    usual = min({d.day for d in recent}, key=misfit)
+    last = days[-1]
+    return last.day if abs((last - _due_for(last, usual)).days) > MOVED_DAYS else usual
+
+
+def _following(due: dt.date, cadence: str, cadence_days: float, usual_day: int | None) -> dt.date:
+    """The due date after `due`."""
+    if months := _CALENDAR_MONTHS.get(cadence):
+        return _on_day(due.year, due.month + months, usual_day or due.day)
+    return due + dt.timedelta(days=max(round(cadence_days), 1))
+
+
 def service_family(merchant_key: str) -> str:
     """Collapse 'apple com bill' / 'apple services' onto one family for dupe checks."""
     words = [w for w in merchant_key.split() if len(w) > 2]
@@ -66,6 +124,13 @@ def payee(merchant_key: str) -> str:
     surname ("m khan" and "a khan" are different people)."""
     family = service_family(merchant_key)
     return family if len(family.split()) >= 2 else merchant_key
+
+
+def _looks_like_visits(amounts: list[int]) -> bool:
+    """A membership's price changes once in a while and stays changed. Tickets
+    cost something different most times."""
+    changes = sum(1 for before, after in pairwise(amounts) if abs(after - before) > SAME_PRICE * before)
+    return changes > 1
 
 
 # Payment types that are recurring by nature: you set them up to repeat.
@@ -108,6 +173,9 @@ def _detect_group(rows: list, accounts: dict, today: dt.date) -> dict | None:
     if cadence is None:
         return None
     label, cadence_days = cadence
+    if label == "four-weekly" and len({d.day for d in days}) == 1:
+        # 1 Feb to 1 Mar is 28 days, but it's a month.
+        label, cadence_days = "monthly", 30.44
 
     amt_med, amt_mad = robust_stats([float(a) for a in amounts])
     if not amt_med:
@@ -119,9 +187,17 @@ def _detect_group(rows: list, accounts: dict, today: dt.date) -> dict | None:
     sample = by_day[days[-1]][0]
     if sample.category in _NOISY_CATEGORIES and len(set(amounts)) > 1:
         return None
+    if sample.category in _VISIT_CATEGORIES and not scheduled and _looks_like_visits(amounts):
+        return None
 
     last_seen = days[-1]
-    due_on = last_seen + dt.timedelta(days=round(med_gap))
+    # By the calendar where it's billed that way: 30 days on from 1 July is
+    # the 31st, which would put August's rent in July as well.
+    # Some banks do pay at weekends: one that has for this bill will again.
+    by_bank = scheduled and label in _CALENDAR_MONTHS and all(d.weekday() < 5 for d in days)
+    usual_day = _usual_day(days, by_bank) if label in _CALENDAR_MONTHS else None
+    paid_for = _due_for(last_seen, usual_day) if usual_day else last_seen
+    due_on = _taken_on(_following(paid_for, label, med_gap, usual_day), by_bank)
     overdue_by = (today - due_on).days
     grace = max(6, round(med_gap * 0.4))
     status = "active"
@@ -149,15 +225,17 @@ def _detect_group(rows: list, accounts: dict, today: dt.date) -> dict | None:
         sample.category == "Uncategorised" and sample.payment_type == "standing_order"
     )
     return {
-        "merchant": sample.merchant,
+        "merchant": _FIRST_PAYMENT.sub("", sample.merchant) or sample.merchant,
         "merchant_key": key,
         # Every name it has gone by: payees change, and so do references.
-        "merchant_keys": sorted({_key(t) for t in rows}),
+        "merchant_keys": sorted({_bank_key(t) for t in rows}),
         "family": service_family(key),
         "category": sample.category,
         "type": "bill" if is_bill else "subscription",
         "cadence": label,
         "cadence_days": round(med_gap, 1),
+        "usual_day": usual_day,
+        "skips_weekends": by_bank,
         "amount": to_major(recent),
         "typical_amount": to_major(int(amt_med)),
         "annual_cost": to_major(int(amt_med * (365 / cadence_days))),
@@ -176,8 +254,19 @@ def _detect_group(rows: list, accounts: dict, today: dt.date) -> dict | None:
     }
 
 
-def _key(txn) -> str:
+# Banks add this to a new direct debit's or standing order's name, once,
+# sometimes with no space: "EXAMPLE GYM LTFIRST PAYMENT".
+_FIRST_PAYMENT = re.compile(r"\s*first payment$", re.IGNORECASE)
+
+
+def _bank_key(txn) -> str:
     return txn.merchant_key or txn.merchant.lower()
+
+
+def _key(txn) -> str:
+    """Who was paid, without what the bank adds to a first payment."""
+    key = _bank_key(txn)
+    return _FIRST_PAYMENT.sub("", key) or key
 
 
 @per_request
@@ -315,7 +404,19 @@ def recurring_keys(items: list[dict], *, include_stopped: bool = False) -> set[s
 
 
 def upcoming(items: list[dict], days: int = 30) -> list[dict]:
-    return sorted(
-        (i for i in items if i["status"] in {"active", "overdue"} and 0 <= i["days_until_due"] <= days),
-        key=lambda i: i["days_until_due"],
-    )
+    """Every payment due from now to `days` from now, soonest first. A weekly
+    one is listed each week. One that's late but still likely (not yet
+    "overdue") is listed too: the money hasn't gone out."""
+    today = dt.date.today()
+    until = today + dt.timedelta(days=days)
+    out = []
+    for item in items:
+        if item["status"] != "active":
+            continue
+        taken = dt.date.fromisoformat(item["next_expected"])
+        due = _due_for(taken, item["usual_day"]) if item["usual_day"] else taken
+        while taken <= until:
+            out.append({**item, "next_expected": taken.isoformat(), "days_until_due": (taken - today).days})
+            due = _following(due, item["cadence"], item["cadence_days"], item["usual_day"])
+            taken = _taken_on(due, item["skips_weekends"])
+    return sorted(out, key=lambda i: i["days_until_due"])

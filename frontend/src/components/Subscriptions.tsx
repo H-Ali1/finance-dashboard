@@ -136,7 +136,7 @@ export default function Subscriptions() {
               </thead>
               <tbody>
                 {upcoming.map((item) => (
-                  <tr key={`${item.merchant_key}-${item.account_id}`}>
+                  <tr key={`${item.merchant_key}-${item.account_id}-${item.next_expected}`}>
                     <td>{item.merchant}</td>
                     <td className="secondary">{item.account}</td>
                     <td className="nowrap">

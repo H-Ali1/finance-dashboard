@@ -12,6 +12,7 @@ import copy
 import datetime as dt
 import functools
 import inspect
+from collections import defaultdict
 from statistics import median
 
 from sqlalchemy import event, select
@@ -101,6 +102,53 @@ def load_transactions(
     if not include_pending:
         stmt = stmt.where(Transaction.status == "booked")
     return list(db.scalars(stmt.order_by(Transaction.booked_on.desc())))
+
+
+# An account whose payments start by this day has the whole month.
+FULL_MONTH_START_DAY = 3
+# An account with less of your recent money than this (a card just opened, one
+# you barely use) doesn't make earlier months incomplete.
+MAIN_ACCOUNT_SHARE = 0.1
+RECENT_DAYS = 90
+# Fewer full months than this aren't enough for an average.
+MIN_FULL_MONTHS = 2
+
+
+def _first_full_month(start: dt.date) -> str:
+    if start.day <= FULL_MONTH_START_DAY:
+        return month_key(start)
+    return month_key(start.replace(day=28) + dt.timedelta(days=4))
+
+
+@per_request
+def _history_starts(db: Session) -> tuple[str, str] | None:
+    """The first full month with any payments, and the first with payments
+    from every account you mainly use."""
+    recent = dt.date.today() - dt.timedelta(days=RECENT_DAYS)
+    first: dict[int, dt.date] = {}
+    used: dict[int, int] = defaultdict(int)
+    for txn in load_transactions(db, include_transfers=True):
+        first[txn.account_id] = min(txn.booked_on, first.get(txn.account_id, txn.booked_on))
+        if txn.booked_on >= recent and not txn.is_transfer and (spend_value(txn) or is_income(txn)):
+            used[txn.account_id] += abs(txn.amount_minor)
+    if not first:
+        return None
+    total = sum(used.values())
+    main = [first[a] for a, amount in used.items() if amount >= MAIN_ACCOUNT_SHARE * total]
+    earliest = _first_full_month(min(first.values()))
+    return earliest, max(map(_first_full_month, main), default=earliest)
+
+
+def full_months(db: Session, keys: list[str]) -> list[str]:
+    """Which of these past months are fit for an average. A bank connected
+    later leaves its bills and spending out of the months before, which would
+    make a usual month look far cheaper than it is."""
+    starts = _history_starts(db)
+    if starts is None:
+        return []
+    earliest, every_account = starts
+    whole = [k for k in keys if k >= every_account]
+    return whole if len(whole) >= MIN_FULL_MONTHS else [k for k in keys if k >= earliest]
 
 
 def is_spend(txn: Transaction) -> bool:

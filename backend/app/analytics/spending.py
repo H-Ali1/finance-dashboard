@@ -14,6 +14,7 @@ from . import budgets as budgets_mod
 from .common import (
     account_map,
     days_in_month,
+    full_months,
     is_income,
     load_transactions,
     month_bounds,
@@ -107,6 +108,8 @@ def category_trend(db: Session, months: int = 6, limit: int = 8) -> dict:
 
     today = dt.date.today()
     current, *previous = list(reversed(keys))
+    # The average leaves out months some of your accounts have no data for.
+    previous = full_months(db, sorted(previous)) or previous
     partial = month_key(today) == current
     cutoff_day = today.day if partial else 31
 

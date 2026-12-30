@@ -12,6 +12,7 @@ from ..config import settings
 from ..money import to_major
 from .common import (
     days_in_month,
+    full_months,
     is_income,
     load_transactions,
     month_bounds,
@@ -69,8 +70,10 @@ def cashflow(db: Session, months: int = 12) -> dict:
     remaining_days = max(total_days - elapsed, 0)
 
     current = totals[current_key]
-    # A settled month is one we have complete data for; averages ignore the part-month.
-    complete = [totals[k] for k in history_keys] or [current]
+    # Averages use the months the app has every account's payments for, and
+    # ignore this part-month.
+    full_keys = full_months(db, history_keys)
+    complete = [totals[k] for k in full_keys or history_keys] or [current]
     avg_income = _mean([m["income"] for m in complete])
     avg_spend = _mean([m["spend"] for m in complete])
     # A holiday or a new laptop drags the mean around for months. The median is
@@ -83,7 +86,8 @@ def cashflow(db: Session, months: int = 12) -> dict:
 
     # Fixed commitments are projected from what's actually scheduled, not from a
     # daily rate — rent landing on the 1st shouldn't imply a rent every day.
-    due = upcoming(recurring_items, days=remaining_days or 30)
+    # Only up to the month's end: on the last day, that's today.
+    due = upcoming(recurring_items, days=remaining_days)
     committed_minor = int(round(sum(i["amount"] for i in due) * 100))
     projected_variable = project_month_total(current["variable"], elapsed, total_days, avg_variable)
     projected_spend = current["fixed"] + committed_minor + projected_variable
@@ -114,7 +118,7 @@ def cashflow(db: Session, months: int = 12) -> dict:
         "projected_income": to_major(expected_income),
         "projected_net": to_major(projected_net),
         "committed_upcoming": to_major(committed_minor),
-        "upcoming": due[:12],
+        "upcoming": due,
         "average_income": to_major(avg_income),
         "average_spend": to_major(avg_spend),
         "typical_income": to_major(typical_income),
@@ -123,7 +127,7 @@ def cashflow(db: Session, months: int = 12) -> dict:
         "typical_discretionary": to_major(typical_spend - avg_essential),
         "typical_variable": to_major(avg_variable),
         "typical_fixed": to_major(typical_spend - avg_variable),
-        "months_of_history": len(complete),
+        "months_of_history": len(full_keys),
         "savings_rate": round((typical_income - typical_spend) / typical_income * 100, 1) if typical_income else None,
         "current_savings_rate": round(projected_net / expected_income * 100, 1) if expected_income else None,
         "liquid": to_major(liquid_minor),
