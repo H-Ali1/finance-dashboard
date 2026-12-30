@@ -90,7 +90,7 @@ export default function Cashflow() {
         </div>
       </Card>
 
-      <Card title="Income vs spending" hint={`${data.months_of_history} complete months`}>
+      <Card title="Income vs spending" hint={`Averages use ${data.months_of_history} full month${data.months_of_history === 1 ? "" : "s"}`}>
         <ResponsiveContainer width="100%" height={260}>
           <BarChart data={data.history} margin={{ top: 6, right: 8, left: 0, bottom: 0 }} barGap={2}>
             <CartesianGrid stroke="var(--grid)" vertical={false} />
