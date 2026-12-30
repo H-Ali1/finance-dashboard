@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from app.analytics import cashflow, common, networth, recurring, report, spending
+from app.analytics import anomalies, budgets, cashflow, common, insights, networth, recurring, report, spending
 from app.models import Account
 from app.providers.base import RawTransaction
 from app.services.sync import upsert_transactions
@@ -31,7 +31,7 @@ def on(monkeypatch):
                 return cls(day.year, day.month, day.day)
 
         clock = SimpleNamespace(date=Frozen, timedelta=dt.timedelta, datetime=dt.datetime, timezone=dt.timezone)
-        for module in (cashflow, common, networth, recurring, report, spending):
+        for module in (anomalies, budgets, cashflow, common, insights, networth, recurring, report, spending):
             monkeypatch.setattr(module, "dt", clock)
 
     return set_today
@@ -155,6 +155,65 @@ def test_a_weekly_payment_counts_every_week_left(fresh_db, on):
     assert flow["committed_upcoming"] == 80
 
 
+# --- only real figures -----------------------------------------------------------
+
+
+def _paid_on_the_25th(db) -> None:
+    """Salary on the 25th, rent on the 1st, a phone bill on the 28th and
+    everyday spending on the 10th, from January to October."""
+    account = _account(db)
+    _salary(db, account, _monthly(25, (2026, 1), 10))
+    _pay(db, account, "EXAMPLE HOMES", RENT, _monthly(1, (2026, 1), 11), "standing_order")
+    _pay(db, account, "EXAMPLE PHONE", 1_000, _monthly(28, (2026, 1), 10), "card")
+    shops = _monthly(10, (2026, 1), 10)
+    _pay(db, account, "EXAMPLE GROCER", 29_000, shops[::2], "card")
+    _pay(db, account, "EXAMPLE GROCER", 31_000, shops[1::2], "card")
+
+
+def test_the_projection_assumes_no_income_or_everyday_spending(fresh_db, on):
+    on(dt.date(2026, 11, 5))
+    _paid_on_the_25th(fresh_db)
+    flow = _flow(fresh_db, 12)
+    assert (flow["typical_income"], flow["typical_spend"]) == (2000, 810)  # known, but not counted on
+    assert (flow["income_so_far"], flow["spend_so_far"], flow["committed_upcoming"]) == (0, 500, 10)
+    assert flow["projected_net"] == 0 - 500 - 10
+
+
+def test_income_above_what_has_come_in_is_not_assumed(fresh_db, on):
+    """Paid, but less than in a typical month: the rest isn't made up."""
+    on(dt.date(2026, 11, 26))
+    _paid_on_the_25th(fresh_db)
+    _salary(fresh_db, fresh_db.query(Account).one(), [dt.date(2026, 11, 25)], 150_000)
+    flow = _flow(fresh_db, 12)
+    assert flow["projected_net"] == 1500 - 500 - 10
+    assert insights.headline(fresh_db)["projected_net"] == 990
+
+
+def _short(db) -> list[str]:
+    db.commit()
+    return [f["title"] for f in insights.build_insights(db) if f["key"] == "cashflow:negative-month"]
+
+
+def test_a_month_is_only_called_short_once_you_have_been_paid(fresh_db, on):
+    _paid_on_the_25th(fresh_db)
+    on(dt.date(2026, 11, 5))
+    assert _flow(fresh_db, 12)["pay_received"] is False
+    assert _short(fresh_db) == []
+    assert "breaking even" not in insights.headline(fresh_db)["message"]
+
+    account = fresh_db.query(Account).one()
+    _salary(fresh_db, account, [dt.date(2026, 11, 25)])
+    _pay(fresh_db, account, "EXAMPLE SOFAS", 160_000, [dt.date(2026, 11, 25)], "card")
+    on(dt.date(2026, 11, 26))
+    assert _short(fresh_db) == ["This month is £110 short"]
+
+
+def test_a_month_with_no_pay_is_short_by_the_last_day(fresh_db, on):
+    _paid_on_the_25th(fresh_db)
+    on(dt.date(2026, 11, 30))
+    assert len(_short(fresh_db)) == 1
+
+
 # --- when it's next due ----------------------------------------------------------
 
 
@@ -244,7 +303,7 @@ def test_a_cinema_membership_still_is(fresh_db, on, pence, payment_type):
 # --- averages --------------------------------------------------------------------
 
 
-def _salary(db, account, days):
+def _salary(db, account, days, pence=200_000):
     upsert_transactions(
         db,
         account,
@@ -252,7 +311,7 @@ def _salary(db, account, days):
             RawTransaction(
                 external_id=f"pay-{day}",
                 booked_on=day,
-                amount_minor=200_000,
+                amount_minor=pence,
                 description="EXAMPLE EMPLOYER SALARY",
                 merchant="EXAMPLE EMPLOYER SALARY",
                 payment_type="transfer",

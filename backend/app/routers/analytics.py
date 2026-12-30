@@ -164,7 +164,6 @@ def subscriptions(db: Session = Depends(get_db)) -> dict:
 def cashflow(months: int = 6, db: Session = Depends(get_db)) -> dict:
     data = cashflow_mod.cashflow(db, months)
     data.pop("_minor", None)
-    data["burn"] = cashflow_mod.daily_burn(db, 60)["series"]
     return data
 
 

@@ -94,8 +94,8 @@ export default function Dashboard({ onNavigate }: { onNavigate: (tab: string) =>
         <Stat
           label="Projected this month"
           value={money(cashflow.projected_net, true)}
-          tone={cashflow.projected_net >= 0 ? "up" : "down"}
-          note={`${money(cashflow.projected_income, true)} in · ${money(cashflow.projected_spend, true)} out`}
+          tone={cashflow.projected_net >= 0 ? "up" : cashflow.pay_received ? "down" : undefined}
+          note={`${money(cashflow.income_so_far, true)} received − ${money(cashflow.spend_so_far, true)} spent − ${money(cashflow.committed_upcoming, true)} bills due`}
         />
         <Stat
           label="Spent so far"

@@ -67,14 +67,14 @@ def build_insights(db: Session) -> list[dict]:
 def _cashflow_rules(flow: dict, nw: dict) -> list[dict]:
     out = []
     projected_net = flow["projected_net"]
-    if projected_net < 0:
+    due = f" and £{flow['committed_upcoming']:,.0f} of bills still due" if flow["committed_upcoming"] else ""
+    if projected_net < 0 and flow["pay_received"]:
         out.append(
             _insight(
                 "cashflow:negative-month",
                 "critical",
-                f"You're on track to spend £{abs(projected_net):,.0f} more than you earn this month",
-                f"Projected spend £{flow['projected_spend']:,.0f} against £{flow['projected_income']:,.0f} "
-                f"of income, at £{flow['daily_spend_rate']:,.0f}/day so far.",
+                f"This month is £{abs(projected_net):,.0f} short",
+                f"£{flow['income_so_far']:,.0f} has come in, against £{flow['spend_so_far']:,.0f} spent{due}.",
                 impact=abs(projected_net),
                 impact_period="month",
                 area="cashflow",
@@ -530,7 +530,11 @@ def headline(db: Session) -> dict:
     elif len(warnings) >= 3:
         status, message = "watch", f"{len(warnings)} things worth a look this month"
     elif flow["projected_net"] > 0:
-        status, message = "good", f"On track to keep £{flow['projected_net']:,.0f} this month"
+        after = " after the bills still due" if flow["committed_upcoming"] else ""
+        status, message = "good", f"£{flow['projected_net']:,.0f} left this month{after}"
+    elif not flow["pay_received"]:
+        due = f", with £{flow['committed_upcoming']:,.0f} of bills still due" if flow["committed_upcoming"] else ""
+        status, message = "good", f"£{flow['spend_so_far']:,.0f} spent so far this month{due}"
     else:
         status, message = "watch", "Roughly breaking even this month"
 
