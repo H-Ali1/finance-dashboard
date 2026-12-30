@@ -213,22 +213,105 @@ export interface CategoryTrend {
   }[];
 }
 
+/** A budget at a point in the month, against your own pace through it. */
+export interface BudgetRow {
+  category: string;
+  limit: number;
+  spent: number;
+  remaining: number;
+  used_pct: number | null;
+  /** What a month of this category usually costs you. */
+  typical: number;
+  /** What you'd usually have spent by now; null while still learning. */
+  expected_by_now: number | null;
+  /** What's gone, plus what's usually still to come. */
+  projected: number;
+  on_track: boolean;
+  pace: "on_pace" | "ahead" | "over" | "learning";
+  days_left: number;
+  per_day_left: number | null;
+  /** Month-end review only. */
+  result?: "kept" | "over";
+  streak?: number;
+}
+
 export interface BudgetStatus {
   month: string;
   days_elapsed: number;
   days_in_month: number;
   total_spent: number;
-  budgets: {
-    category: string;
-    limit: number;
-    spent: number;
-    remaining: number;
-    used_pct: number | null;
-    typical: number;
-    projected: number;
-    on_track: boolean;
-  }[];
+  budgets: BudgetRow[];
   unbudgeted: { category: string; spent: number }[];
+}
+
+/** What the app has learned about a category from recent months. */
+export interface LearnedCategory {
+  category: string;
+  typical: number;
+  low: number;
+  high: number;
+  months_spent: number;
+  learning: boolean;
+  when: string | null;
+  days: string | null;
+  trend: "rising" | "falling" | null;
+  bills: number | null;
+  fixed: boolean;
+  merchants: string[];
+}
+
+export interface BudgetSuggestion {
+  category: string;
+  kind: "new" | "raise" | "lower";
+  suggested: number;
+  limit: number | null;
+  typical: number;
+  reason: string;
+  dismiss_key: string;
+  never_key: string;
+}
+
+export interface LearnedBudgets {
+  months: string[];
+  typical_month: number | null;
+  categories: LearnedCategory[];
+  suggestions: BudgetSuggestion[];
+}
+
+export interface BudgetWeek {
+  start: string;
+  end: string;
+  spent: number;
+  complete: boolean;
+}
+
+export interface WeekReport {
+  start: string;
+  end: string;
+  through: string;
+  complete: boolean;
+  spent: number;
+  payments: number;
+  typical: number | null;
+  weeks_compared: number;
+  categories: { category: string; spent: number; usual: number | null; change: number | null }[];
+  new_places: string[];
+  biggest: { date: string; merchant: string; category: string; amount: number }[];
+  budgets_month: string;
+  budgets: BudgetRow[];
+  notes: string[];
+}
+
+export interface MonthReview {
+  month: string;
+  complete: boolean;
+  through: string;
+  spent: number;
+  typical: number | null;
+  months_compared: number;
+  budgets: BudgetRow[];
+  changes: { category: string; spent: number; usual: number; change: number }[];
+  notes: string[];
 }
 
 export interface Subscription {

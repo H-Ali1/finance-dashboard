@@ -289,7 +289,7 @@ export default function Dashboard({ onNavigate }: { onNavigate: (tab: string) =>
       <Card title="Budgets" hint={`${percent(budgetUsage(data))} of your budgeted total used`}>
         {data.budgets.budgets.length === 0 ? (
           <Empty>
-            No budgets set. Add one on the Spending tab to turn tracking into control.
+            No budgets set. The Budgets tab suggests limits from what you usually spend.
           </Empty>
         ) : (
           <BarList

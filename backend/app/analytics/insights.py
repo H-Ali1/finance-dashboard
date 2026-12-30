@@ -206,7 +206,7 @@ def _budget_rules(budgets: dict) -> list[dict]:
                 "No budgets set yet",
                 f"Your biggest category this month is {top['category']} at £{top['spent']:,.0f}. "
                 "Setting a limit is what turns tracking into control.",
-                action="Add budgets on the Spending tab.",
+                action="Add budgets on the Budgets tab, where suggested limits come from your own spending.",
                 area="budget",
             )
         )
