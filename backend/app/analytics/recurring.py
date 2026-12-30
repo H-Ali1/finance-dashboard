@@ -79,13 +79,19 @@ def _due_for(paid: dt.date, usual_day: int) -> dt.date:
     return min(around, key=lambda due: abs((paid - due).days))
 
 
-def _usual_day(days: list[dt.date]) -> int:
+def _taken_on(due: dt.date, by_bank: bool) -> dt.date:
+    """When the money goes: most banks take a direct debit or standing order
+    due at a weekend on the Monday, which can be in the next month."""
+    return due + dt.timedelta(days=7 - due.weekday()) if by_bank and due.weekday() >= 5 else due
+
+
+def _usual_day(days: list[dt.date], by_bank: bool) -> int:
     """The day of the month a bill is due. Banks take payments late (after a
     weekend), rarely early, so between two days that fit, it's the earlier."""
     recent = days[-USUAL_DAY_PAYMENTS:]
 
     def misfit(day: int) -> tuple[int, int, int]:
-        off = [(paid - _due_for(paid, day)).days for paid in recent]
+        off = [(paid - _taken_on(_due_for(paid, day), by_bank)).days for paid in recent]
         return sum(map(abs, off)), sum(1 for o in off if o < 0), -day
 
     usual = min({d.day for d in recent}, key=misfit)
@@ -172,9 +178,11 @@ def _detect_group(rows: list, accounts: dict, today: dt.date) -> dict | None:
     last_seen = days[-1]
     # By the calendar where it's billed that way: 30 days on from 1 July is
     # the 31st, which would put August's rent in July as well.
-    usual_day = _usual_day(days) if label in _CALENDAR_MONTHS else None
+    # Some banks do pay at weekends: one that has for this bill will again.
+    by_bank = scheduled and label in _CALENDAR_MONTHS and all(d.weekday() < 5 for d in days)
+    usual_day = _usual_day(days, by_bank) if label in _CALENDAR_MONTHS else None
     paid_for = _due_for(last_seen, usual_day) if usual_day else last_seen
-    due_on = _following(paid_for, label, med_gap, usual_day)
+    due_on = _taken_on(_following(paid_for, label, med_gap, usual_day), by_bank)
     overdue_by = (today - due_on).days
     grace = max(6, round(med_gap * 0.4))
     status = "active"
@@ -212,6 +220,7 @@ def _detect_group(rows: list, accounts: dict, today: dt.date) -> dict | None:
         "cadence": label,
         "cadence_days": round(med_gap, 1),
         "usual_day": usual_day,
+        "skips_weekends": by_bank,
         "amount": to_major(recent),
         "typical_amount": to_major(int(amt_med)),
         "annual_cost": to_major(int(amt_med * (365 / cadence_days))),
@@ -389,8 +398,10 @@ def upcoming(items: list[dict], days: int = 30) -> list[dict]:
     for item in items:
         if item["status"] != "active":
             continue
-        due = dt.date.fromisoformat(item["next_expected"])
-        while due <= until:
-            out.append({**item, "next_expected": due.isoformat(), "days_until_due": (due - today).days})
+        taken = dt.date.fromisoformat(item["next_expected"])
+        due = _due_for(taken, item["usual_day"]) if item["usual_day"] else taken
+        while taken <= until:
+            out.append({**item, "next_expected": taken.isoformat(), "days_until_due": (taken - today).days})
             due = _following(due, item["cadence"], item["cadence_days"], item["usual_day"])
+            taken = _taken_on(due, item["skips_weekends"])
     return sorted(out, key=lambda i: i["days_until_due"])

@@ -84,7 +84,7 @@ def test_rent_paid_on_the_1st_is_not_due_again_on_the_31st(fresh_db, on):
     on(dt.date(2026, 7, 30))
     _pay(fresh_db, _account(fresh_db), "EXAMPLE HOMES", RENT, _monthly(1, (2026, 4), 4), "standing_order")
 
-    assert _item(fresh_db, "example homes")["next_expected"] == "2026-08-01"
+    assert _item(fresh_db, "example homes")["next_expected"] == "2026-08-03"  # the 1st is a Saturday
     flow = _flow(fresh_db)
     assert (flow["fixed_so_far"], flow["committed_upcoming"], flow["projected_spend"]) == (500, 0, 500)
 
@@ -100,21 +100,33 @@ def test_the_last_day_of_the_month_adds_nothing_from_the_next(fresh_db, on):
     assert flow["projected_spend"] == flow["spend_so_far"] == 530
 
 
-def test_every_bill_counts_once_on_every_day_of_the_year(fresh_db, on):
-    """Paid or still to come, a month's bills come to the same on any day of it."""
+@pytest.mark.parametrize(
+    ("year", "payment_type"),
+    [(2027, "direct_debit"), (2028, "card")],  # weekends taken on the Monday; a leap year
+)
+def test_every_bill_counts_once_on_every_day_of_the_year(fresh_db, on, year, payment_type):
+    """Paid or still to come, a month's bills come to the same on any day of
+    it: 28 days or 31, and when a weekend moves one into the next month."""
+    by_bank = payment_type == "direct_debit"
     account = _account(fresh_db)
     bills = {"EXAMPLE HOMES": (RENT, 1), "EXAMPLE GYM": (3_000, 20), "EXAMPLE PHONE": (1_000, 31)}
-    for name, (pence, day) in bills.items():
-        _pay(fresh_db, account, name, pence, _monthly(day, (2026, 8), 5))
+    taken = [
+        (recurring._taken_on(due, by_bank), name, pence)
+        for name, (pence, day) in bills.items()
+        for due in _monthly(day, (year - 1, 8), 18)
+    ]
+    today = dt.date(year, 1, 1)
+    for name, (pence, _day) in bills.items():
+        _pay(fresh_db, account, name, pence, [d for d, n, _ in taken if n == name and d < today], payment_type)
 
-    today = dt.date(2027, 1, 1)
-    while today.year == 2027:
-        for name, (pence, day) in bills.items():
-            if today == recurring._on_day(today.year, today.month, day):
-                _pay(fresh_db, account, name, pence, [today])
+    while today.year == year:
+        for day, name, pence in taken:
+            if day == today:
+                _pay(fresh_db, account, name, pence, [today], payment_type)
         on(today)
         flow = _flow(fresh_db)
-        assert flow["fixed_so_far"] + flow["committed_upcoming"] == 540, today
+        month = sum(p for d, _, p in taken if (d.year, d.month) == (today.year, today.month))
+        assert flow["fixed_so_far"] + flow["committed_upcoming"] == month / 100, today
         today += dt.timedelta(days=1)
 
 
@@ -155,7 +167,10 @@ def test_a_weekly_payment_counts_every_week_left(fresh_db, on):
         (["2026-07-01", "2026-08-03"], "2026-09-01"),
         # The last day of the month, whatever that is.
         (["2026-08-31", "2026-09-30", "2026-10-31", "2026-11-30"], "2026-12-31"),
-        (["2026-11-30", "2026-12-31", "2027-01-31"], "2027-02-28"),
+        (["2026-09-30", "2026-11-02", "2026-11-30", "2026-12-31"], "2027-02-01"),  # 31 January is a Sunday
+        # This bank pays at weekends: 31 October was a Saturday.
+        (["2026-10-31", "2026-11-30", "2026-12-31"], "2027-01-31"),
+        (["2027-11-30", "2027-12-31", "2028-01-31"], "2028-02-29"),
         # Taken a day early, in the month before.
         (["2026-10-01", "2026-11-01", "2026-12-01", "2026-12-31"], "2027-02-01"),
         # You moved it from the 1st to the 15th.
