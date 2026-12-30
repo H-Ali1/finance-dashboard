@@ -11,7 +11,7 @@ import {
 } from "recharts";
 
 import { api, useApi } from "../lib/api";
-import { categoryColor, dateLabel, money, moneyShort, monthLabel, percent, relativeDays } from "../lib/format";
+import { categoryColor, dateLabel, money, moneyShort, monthLabel, percent, projectionNote, relativeDays } from "../lib/format";
 import type { Dashboard as DashboardData } from "../types";
 import { BarList, Card, ChartTooltip, Empty, ErrorBanner, InsightRow, Legend, Loading, Stat } from "./ui";
 
@@ -94,8 +94,8 @@ export default function Dashboard({ onNavigate }: { onNavigate: (tab: string) =>
         <Stat
           label="Projected this month"
           value={money(cashflow.projected_net, true)}
-          tone={cashflow.projected_net >= 0 ? "up" : cashflow.pay_received ? "down" : undefined}
-          note={`${money(cashflow.income_so_far, true)} received − ${money(cashflow.spend_so_far, true)} spent − ${money(cashflow.committed_upcoming, true)} bills due`}
+          tone={cashflow.projected_net >= 0 ? "up" : cashflow.income_known ? "down" : undefined}
+          note={projectionNote(cashflow)}
         />
         <Stat
           label="Spent so far"

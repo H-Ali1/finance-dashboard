@@ -28,7 +28,8 @@ def _month_totals(db: Session, months: int, fixed_keys: set[str]) -> dict[str, d
     keys = month_keys_back(months)
     start, _ = month_bounds(keys[0])
     txns = load_transactions(db, start=start)
-    totals = {k: {"income": 0, "spend": 0, "essential": 0, "discretionary": 0, "fixed": 0, "variable": 0} for k in keys}
+    parts = ("income", "salary", "spend", "essential", "discretionary", "fixed", "variable")
+    totals = {k: dict.fromkeys(parts, 0) for k in keys}
     essentials = set(settings.essential_category_list)
 
     for txn in txns:
@@ -42,7 +43,19 @@ def _month_totals(db: Session, months: int, fixed_keys: set[str]) -> dict[str, d
             totals[key]["fixed" if is_fixed else "variable"] += amount
         elif is_income(txn):
             totals[key]["income"] += txn.amount_minor
+            if txn.category == "Salary":
+                totals[key]["salary"] += txn.amount_minor
     return totals
+
+
+def _salary_due(this_month: int, before: list[int]) -> int:
+    """Salary still to come this month, given each earlier month's (oldest
+    first). The lowest of the last three, so a bonus isn't expected again.
+    None once it's in, or if last month had none: that job may have ended."""
+    if not before or not before[-1]:
+        return 0
+    usual = min(amount for amount in before[-3:] if amount)
+    return 0 if this_month >= usual / 2 else usual - this_month
 
 
 def _mean(values: list[int]) -> int:
@@ -82,13 +95,15 @@ def cashflow(db: Session, months: int = 12) -> dict:
     avg_essential = _median([m["essential"] for m in complete])
     avg_variable = _median([m["variable"] for m in complete])
 
-    # Only real figures: money that has come in, money that has gone out, and
-    # the bills known to be due before the month ends (on the last day, only
-    # today's). Nothing for income or spending that hasn't happened.
+    # Only what's known: money that has come in and gone out, your salary if
+    # it's still to come, and the regular payments due before the month ends
+    # (on the last day, only today's). Other income varies, so it counts once
+    # it arrives, and everyday spending once it's spent.
+    salary_due = _salary_due(current["salary"], [totals[k]["salary"] for k in history_keys])
     due = upcoming(recurring_items, days=remaining_days)
     committed_minor = int(round(sum(i["amount"] for i in due) * 100))
     projected_spend = current["spend"] + committed_minor
-    projected_net = current["income"] - projected_spend
+    projected_net = current["income"] + salary_due - projected_spend
 
     nw = compute_networth(db)
     liquid_minor = nw["_minor"]["liquid"]
@@ -105,8 +120,10 @@ def cashflow(db: Session, months: int = 12) -> dict:
         "variable_so_far": to_major(current["variable"]),
         "projected_spend": to_major(projected_spend),
         "projected_net": to_major(projected_net),
-        # Before payday every month is behind; that's not worth a warning.
-        "pay_received": remaining_days == 0 or current["income"] >= typical_income / 2,
+        "salary_due": to_major(salary_due),
+        # Without a salary to count on, a month is behind until you're paid;
+        # that's not worth a warning.
+        "income_known": remaining_days == 0 or current["income"] + salary_due >= typical_income / 2,
         "committed_upcoming": to_major(committed_minor),
         "upcoming": due,
         "average_income": to_major(avg_income),

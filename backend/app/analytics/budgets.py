@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 from ..models import Budget, DismissedInsight
 from ..money import to_major
 from .common import full_months, load_transactions, month_bounds, month_key, month_keys_back, per_request, spend_value
-from .recurring import detect_recurring
+from .recurring import detect_recurring, upcoming
 
 LEARN_MONTHS = 6
 # Fewer months than this with spending in a category: still learning it.
@@ -225,7 +225,8 @@ def _days(counts: Counter) -> str | None:
 
 def budget_rows(db: Session, key: str, as_of: dt.date) -> list[dict]:
     """Each budget for month `key` as it stood at the end of `as_of`: spent,
-    what you'd usually have spent by then, and where it's heading."""
+    what you'd usually have spent by then, and what it comes to with the
+    regular payments still due this month."""
     start, end = month_bounds(key)
     total_days = end.day
     as_of = min(max(as_of, start - dt.timedelta(days=1)), end)
@@ -235,6 +236,10 @@ def budget_rows(db: Session, key: str, as_of: dt.date) -> list[dict]:
         if start <= row.day <= as_of:
             spent[row.category] += row.value
     profiles = learn(db, key)["categories"]
+    due: dict[str, float] = defaultdict(float)
+    if as_of == dt.date.today():  # a past day or month has nothing still to come
+        for item in upcoming(detect_recurring(db), days=total_days - elapsed):
+            due[item["category"]] += item["amount"]
 
     rows = []
     for budget in db.scalars(select(Budget).order_by(Budget.category)):
@@ -245,14 +250,7 @@ def budget_rows(db: Session, key: str, as_of: dt.date) -> list[dict]:
         learned = bool(profile and not profile["learning"])
         share = expected_share(profile if learned else None, elapsed, total_days)
         expected = int(typical * share)
-        if elapsed >= total_days:
-            projected = used
-        elif learned:
-            # What's left of a usual month, on top of what's gone: rent paid
-            # on the 1st doesn't come round again before the month ends.
-            projected = used + max(typical - expected, 0)
-        else:
-            projected = int(used * total_days / elapsed) if elapsed > 0 else typical
+        projected = used + round(due[budget.category] * 100)
         days_left = total_days - elapsed
         if used > limit:
             pace = "over"

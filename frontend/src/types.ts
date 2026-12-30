@@ -73,7 +73,8 @@ export interface Cashflow {
   variable_so_far: number;
   projected_spend: number;
   projected_net: number;
-  pay_received: boolean;
+  salary_due: number;
+  income_known: boolean;
   committed_upcoming: number;
   upcoming: Upcoming[];
   average_income: number;

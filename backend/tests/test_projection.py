@@ -13,7 +13,7 @@ from types import SimpleNamespace
 import pytest
 
 from app.analytics import anomalies, budgets, cashflow, common, insights, networth, recurring, report, spending
-from app.models import Account
+from app.models import Account, Budget, Transaction
 from app.providers.base import RawTransaction
 from app.services.sync import upsert_transactions
 
@@ -170,17 +170,17 @@ def _paid_on_the_25th(db) -> None:
     _pay(db, account, "EXAMPLE GROCER", 31_000, shops[1::2], "card")
 
 
-def test_the_projection_assumes_no_income_or_everyday_spending(fresh_db, on):
+def test_the_projection_counts_salary_and_bills_but_guesses_nothing_else(fresh_db, on):
     on(dt.date(2026, 11, 5))
     _paid_on_the_25th(fresh_db)
     flow = _flow(fresh_db, 12)
     assert (flow["typical_income"], flow["typical_spend"]) == (2000, 810)  # known, but not counted on
     assert (flow["income_so_far"], flow["spend_so_far"], flow["committed_upcoming"]) == (0, 500, 10)
-    assert flow["projected_net"] == 0 - 500 - 10
+    assert (flow["salary_due"], flow["projected_net"]) == (2000, 2000 - 500 - 10)
 
 
 def test_income_above_what_has_come_in_is_not_assumed(fresh_db, on):
-    """Paid, but less than in a typical month: the rest isn't made up."""
+    """Paid, but less than usual: the rest isn't made up."""
     on(dt.date(2026, 11, 26))
     _paid_on_the_25th(fresh_db)
     _salary(fresh_db, fresh_db.query(Account).one(), [dt.date(2026, 11, 25)], 150_000)
@@ -194,24 +194,92 @@ def _short(db) -> list[str]:
     return [f["title"] for f in insights.build_insights(db) if f["key"] == "cashflow:negative-month"]
 
 
-def test_a_month_is_only_called_short_once_you_have_been_paid(fresh_db, on):
+def test_tutoring_counts_only_once_it_arrives(fresh_db, on):
+    on(dt.date(2026, 11, 5))
+    _paid_on_the_25th(fresh_db)
+    account = fresh_db.query(Account).one()
+
+    def lessons(days):
+        for day in days:
+            fresh_db.add(
+                Transaction(
+                    account_id=account.id,
+                    external_id=f"lesson-{day}",
+                    booked_on=day,
+                    amount_minor=40_000,
+                    description="EXAMPLE STUDENT",
+                    merchant="Example Student",
+                    merchant_key="example student",
+                    category="Tutoring",
+                    category_source="manual",
+                    status="booked",
+                )
+            )
+
+    lessons(_monthly(15, (2026, 1), 10))  # every month so far
+    flow = _flow(fresh_db, 12)
+    assert (flow["typical_income"], flow["salary_due"], flow["projected_net"]) == (2400, 2000, 1490)
+    lessons([dt.date(2026, 11, 4)])
+    assert _flow(fresh_db, 12)["projected_net"] == 1490 + 400
+
+
+@pytest.mark.parametrize(
+    ("this_month", "before", "due"),
+    [
+        (0, [2_000, 2_000, 2_000], 2_000),
+        (1_999, [2_000, 2_000, 2_000], 0),  # in, give or take pennies
+        (100, [2_000, 2_000, 2_000], 1_900),  # expenses paid back, not the salary
+        (0, [2_000, 2_000, 4_500], 2_000),  # a bonus last month
+        (0, [2_000, 4_500, 3_000], 2_000),
+        (0, [2_000, 2_000, 0], 0),  # none last month: the job may have ended
+        (0, [0, 0, 1_800], 1_800),  # a new job
+        (0, [], 0),
+    ],
+)
+def test_salary_still_to_come(this_month, before, due):
+    assert cashflow._salary_due(this_month, before) == due
+
+
+def test_a_budget_is_heading_for_what_is_spent_plus_regular_payments(fresh_db, on):
+    on(dt.date(2026, 11, 12))
+    account = _account(fresh_db)
+    _pay(fresh_db, account, "EXAMPLE PHONE", 4_000, _monthly(28, (2026, 5), 6))
+    _pay(fresh_db, account, "EXAMPLE PHONE SHOP", 1_500, [dt.date(2026, 11, 3)], "card")
+    fresh_db.query(Transaction).update({"category": "Bills & Utilities", "category_source": "manual"})
+    fresh_db.add(Budget(category="Bills & Utilities", monthly_limit_minor=5_000))
+    fresh_db.commit()
+
+    row = spending.budget_status(fresh_db)["budgets"][0]
+    assert (row["spent"], row["projected"], row["on_track"]) == (15, 55, False)
+    pacing = [f for f in insights.build_insights(fresh_db) if f["key"].startswith("budget:pace")]
+    assert [f["title"] for f in pacing] == ["Bills & Utilities will be £5 over budget once its regular payments go out"]
+
+
+def _short(db) -> list[str]:
+    db.commit()
+    return [f["title"] for f in insights.build_insights(db) if f["key"] == "cashflow:negative-month"]
+
+
+def test_a_short_month_is_called_short_counting_the_salary_to_come(fresh_db, on):
     _paid_on_the_25th(fresh_db)
     on(dt.date(2026, 11, 5))
-    assert _flow(fresh_db, 12)["pay_received"] is False
     assert _short(fresh_db) == []
-    assert "breaking even" not in insights.headline(fresh_db)["message"]
+    assert insights.headline(fresh_db)["projected_net"] == 1490
 
-    account = fresh_db.query(Account).one()
-    _salary(fresh_db, account, [dt.date(2026, 11, 25)])
-    _pay(fresh_db, account, "EXAMPLE SOFAS", 160_000, [dt.date(2026, 11, 25)], "card")
-    on(dt.date(2026, 11, 26))
+    _pay(fresh_db, fresh_db.query(Account).one(), "EXAMPLE SOFAS", 160_000, [dt.date(2026, 11, 5)], "card")
     assert _short(fresh_db) == ["This month is £110 short"]
 
 
-def test_a_month_with_no_pay_is_short_by_the_last_day(fresh_db, on):
-    _paid_on_the_25th(fresh_db)
+def test_with_no_salary_to_count_on_the_warning_waits(fresh_db, on):
+    """Nothing last month, so nothing is expected: short only once it's over."""
+    account = _account(fresh_db)
+    _salary(fresh_db, account, _monthly(25, (2026, 1), 9))
+    _pay(fresh_db, account, "EXAMPLE HOMES", RENT, _monthly(1, (2026, 1), 11), "standing_order")
+    on(dt.date(2026, 11, 5))
+    assert (_flow(fresh_db, 12)["salary_due"], _short(fresh_db)) == (0, [])
+    assert "breaking even" not in insights.headline(fresh_db)["message"]
     on(dt.date(2026, 11, 30))
-    assert len(_short(fresh_db)) == 1
+    assert _short(fresh_db) == ["This month is £500 short"]
 
 
 # --- when it's next due ----------------------------------------------------------

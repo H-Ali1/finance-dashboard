@@ -9,7 +9,7 @@ import {
 } from "recharts";
 
 import { useApi } from "../lib/api";
-import { money, moneyShort, monthLabel, percent } from "../lib/format";
+import { money, moneyShort, monthLabel, percent, projectionNote } from "../lib/format";
 import type { Cashflow as CashflowData } from "../types";
 import { Card, ChartTooltip, ErrorBanner, Legend, Loading, Stat } from "./ui";
 
@@ -30,8 +30,8 @@ export default function Cashflow() {
         <Stat
           label="Projected month end"
           value={money(data.projected_net, true)}
-          tone={data.projected_net >= 0 ? "up" : data.pay_received ? "down" : undefined}
-          note={`${money(data.income_so_far, true)} received − ${money(data.spend_so_far, true)} spent − ${money(data.committed_upcoming, true)} bills due`}
+          tone={data.projected_net >= 0 ? "up" : data.income_known ? "down" : undefined}
+          note={projectionNote(data)}
         />
         <Stat
           label="Savings rate"
@@ -82,8 +82,9 @@ export default function Cashflow() {
           <div className="bar-fill" style={{ width: `${progress}%`, background: "var(--series-1)" }} />
         </div>
         <div className="muted tiny" style={{ marginTop: 6 }}>
-          Projected month end is the money received, less what you've spent and the regular bills still
-          due, at the amount last paid. No other income or spending is assumed.
+          Projected month end is the money received, plus your salary if it's still to come, less what
+          you've spent and the regular payments still due. Tutoring and other income count once they
+          arrive.
         </div>
       </Card>
 
