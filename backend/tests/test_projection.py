@@ -209,6 +209,38 @@ def test_first_payment_in_the_name_is_still_the_same_bill(fresh_db, on, first_na
     assert [fixed[f"2026-{m:02d}"] for m in (4, 5, 6, 7)] == [25, 25, 25, 25]
 
 
+# --- visits aren't subscriptions --------------------------------------------------
+
+
+def _cinema(db, pence: list[int], every: int, payment_type="card") -> dict | None:
+    account = _account(db)
+    for n, amount in enumerate(pence):
+        _pay(db, account, "EXAMPLE CINEMA", amount, [dt.date(2026, 1, 9) + dt.timedelta(days=every * n)], payment_type)
+    return _item(db, "example cinema")
+
+
+def test_evenly_spaced_cinema_trips_are_not_a_subscription(fresh_db, on):
+    on(dt.date(2027, 1, 10))
+    assert _cinema(fresh_db, [2_400, 1_200, 1_000, 5_000, 1_000], 88) is None
+    # Out of the subscriptions, still in the spending.
+    assert sum(m["spend"] for m in _flow(fresh_db, 13)["history"]) == 106
+
+
+@pytest.mark.parametrize(
+    ("pence", "payment_type"),
+    [
+        ([1_800] * 6, "card"),
+        ([1_800, 1_800, 1_800, 2_000, 2_000, 2_000], "card"),  # the price went up
+        ([1_800, 1_815, 1_790, 1_822, 1_801, 1_809], "card"),  # billed in another currency
+        ([1_800, 2_000, 1_800, 2_000, 1_800, 2_000], "direct_debit"),  # set up to repeat
+    ],
+)
+def test_a_cinema_membership_still_is(fresh_db, on, pence, payment_type):
+    on(dt.date(2026, 6, 15))
+    item = _cinema(fresh_db, pence, 30, payment_type)
+    assert (item["category"], item["cadence"], item["status"]) == ("Entertainment", "monthly", "active")
+
+
 # --- averages --------------------------------------------------------------------
 
 

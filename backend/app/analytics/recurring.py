@@ -46,6 +46,12 @@ MOVED_DAYS = 7
 # Categories where regular spending is normal shopping, not a subscription.
 _NOISY_CATEGORIES = {"Groceries", "Eating Out", "Fuel", "Cash", "Transfers"}
 
+# Categories with both memberships and visits: a cinema's monthly pass, or a
+# film every few months.
+_VISIT_CATEGORIES = {"Entertainment"}
+# A price that moves less than this is the exchange rate, not a new price.
+SAME_PRICE = 0.05
+
 # Rent and the gas bill are recurring, but they aren't things you can cancel on
 # a whim — keeping them apart stops "subscriptions" totals reading as absurd.
 _BILL_CATEGORIES = {
@@ -120,6 +126,13 @@ def payee(merchant_key: str) -> str:
     return family if len(family.split()) >= 2 else merchant_key
 
 
+def _looks_like_visits(amounts: list[int]) -> bool:
+    """A membership's price changes once in a while and stays changed. Tickets
+    cost something different most times."""
+    changes = sum(1 for before, after in pairwise(amounts) if abs(after - before) > SAME_PRICE * before)
+    return changes > 1
+
+
 # Payment types that are recurring by nature: you set them up to repeat.
 SCHEDULED_TYPES = {"standing_order", "direct_debit"}
 
@@ -173,6 +186,8 @@ def _detect_group(rows: list, accounts: dict, today: dt.date) -> dict | None:
 
     sample = by_day[days[-1]][0]
     if sample.category in _NOISY_CATEGORIES and len(set(amounts)) > 1:
+        return None
+    if sample.category in _VISIT_CATEGORIES and not scheduled and _looks_like_visits(amounts):
         return None
 
     last_seen = days[-1]
