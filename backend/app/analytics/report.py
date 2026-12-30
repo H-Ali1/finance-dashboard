@@ -27,7 +27,7 @@ from ..services.transfers import _TRANSFER_WORDS, MIN_MINOR
 from . import cashflow as cashflow_mod
 from . import spending as spending_mod
 from .anomalies import detect_duplicate_accounts
-from .common import load_transactions, month_bounds, month_key, spend_value
+from .common import full_months, load_transactions, month_bounds, month_key, spend_value
 
 # Dismissed lines are stored with the insights', under this prefix.
 DISMISS_PREFIX = "report:"
@@ -235,7 +235,7 @@ def _typical(db: Session, key: str) -> int | None:
     for txn in load_transactions(db, start=earliest, end=start - dt.timedelta(days=1)):
         if value := spend_value(txn):
             totals[month_key(txn.booked_on)] += value
-    past = [totals[k] for k in sorted(totals, reverse=True)[:6]]
+    past = [totals[k] for k in full_months(db, sorted(totals))[-6:]]
     return int(median(past)) if past else None
 
 
