@@ -3,6 +3,10 @@
 Home Assistant shows this when an update is available. Releases are added
 automatically by the CI workflow.
 
+## 1.1.11
+
+- Budgets that learn from your spending, with weekly and month-end reports (#20)
+
 ## 1.1.10
 
 - Projection counts each bill once, and averages use full months (#28)
