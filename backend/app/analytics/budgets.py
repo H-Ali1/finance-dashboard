@@ -31,15 +31,13 @@ from sqlalchemy.orm import Session
 
 from ..models import Budget, DismissedInsight
 from ..money import to_major
-from .common import load_transactions, month_bounds, month_key, per_request, spend_value
+from .common import full_months, load_transactions, month_bounds, month_key, month_keys_back, per_request, spend_value
 from .recurring import detect_recurring
 
 LEARN_MONTHS = 6
 # Fewer months than this with spending in a category: still learning it.
 MIN_MONTHS = 3
 WEEKS_BACK = 8
-# A month whose data starts after this day isn't a full month to learn from.
-FULL_MONTH_START_DAY = 3
 # Ahead of pace: this much over what you'd usually have spent by now...
 PACE_TOLERANCE = 0.15
 # ...and at least this much, so a coffee doesn't count.
@@ -93,31 +91,13 @@ def _data_start(db: Session) -> dt.date | None:
     return min(days) if days else None
 
 
-def _first_full_month(db: Session) -> str | None:
-    start = _data_start(db)
-    if start is None:
-        return None
-    if start.day <= FULL_MONTH_START_DAY:
-        return month_key(start)
-    following = start.replace(day=28) + dt.timedelta(days=4)
-    return month_key(following.replace(day=1))
-
-
 def learning_months(db: Session, key: str) -> list[str]:
-    """Up to six full months before `key` to learn from, newest first."""
-    first = _first_full_month(db)
-    if first is None:
-        return []
-    months = []
+    """Up to six full months before `key` to learn from, newest first. Months
+    from before one of your main accounts was connected are missing its bills
+    and spending, so limits learned from them would be too low."""
     start, _ = month_bounds(key)
-    cursor = start - dt.timedelta(days=1)
-    while len(months) < LEARN_MONTHS:
-        candidate = month_key(cursor)
-        if candidate < first:
-            break
-        months.append(candidate)
-        cursor = month_bounds(candidate)[0] - dt.timedelta(days=1)
-    return months
+    before = month_keys_back(LEARN_MONTHS, end=start - dt.timedelta(days=1))
+    return full_months(db, before)[::-1]
 
 
 def _share_by(days: list[tuple[int, int]], total: int, cut: int) -> float:

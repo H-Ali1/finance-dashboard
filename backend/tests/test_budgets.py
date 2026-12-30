@@ -30,8 +30,8 @@ def _on(key: str, day: int) -> dt.date:
     return start.replace(day=min(day, end.day))
 
 
-def _account(db) -> Account:
-    account = Account(provider="csv", external_id="t:budgets", name="Everyday", institution_name="Example Bank")
+def _account(db, name: str = "Everyday") -> Account:
+    account = Account(provider="csv", external_id=f"t:{name}", name=name, institution_name="Example Bank")
     db.add(account)
     db.commit()
     return account
@@ -87,6 +87,31 @@ def test_rent_paid_on_the_first_is_not_overspending(fresh_db):
     assert food["pace"] == "ahead"
     assert food["projected"] == 160 + 200  # what's gone, plus a usual month's worth still to come
     assert food["on_track"] is False
+
+
+def test_months_before_a_bank_was_connected_are_not_learned_from(fresh_db):
+    """Six months of a card, three of the bank that pays the rent: the usual
+    month has the rent in it."""
+    db, card, bank = fresh_db, _account(fresh_db, "Card"), _account(fresh_db, "Bank")
+    for back in range(1, 7):
+        _spend(db, card, _on(_months_ago(back), 2), 300, "Groceries", "Corner Shop")
+    for back in range(1, 4):
+        _spend(db, bank, _on(_months_ago(back), 1), 900, "Rent & Mortgage", "Example Lettings")
+
+    learned = budgets.learn(db)
+    assert learned["months"] == [_months_ago(1), _months_ago(2), _months_ago(3)]
+    assert learned["month_totals"] == [120_000] * 3
+    rent = learned["categories"]["Rent & Mortgage"]
+    assert (rent["typical"], rent["learning"]) == (90_000, False)
+
+
+def test_a_card_hardly_used_does_not_cut_short_what_is_learned(fresh_db):
+    db, account, new = fresh_db, _account(fresh_db), _account(fresh_db, "New card")
+    for back in range(1, 7):
+        _spend(db, account, _on(_months_ago(back), 2), 300, "Groceries", "Corner Shop")
+    _spend(db, new, _on(_months_ago(1), 20), 4, "Eating Out", "Noodle Bar")
+
+    assert budgets.learn(db)["months"] == [_months_ago(n) for n in range(1, 7)]
 
 
 def test_a_category_with_little_history_is_still_learning(fresh_db):
