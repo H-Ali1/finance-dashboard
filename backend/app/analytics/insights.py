@@ -67,14 +67,15 @@ def build_insights(db: Session) -> list[dict]:
 def _cashflow_rules(flow: dict, nw: dict) -> list[dict]:
     out = []
     projected_net = flow["projected_net"]
-    if projected_net < 0:
+    due = f" and £{flow['committed_upcoming']:,.0f} of bills still due" if flow["committed_upcoming"] else ""
+    salary = f" and £{flow['salary_due']:,.0f} of salary is due" if flow["salary_due"] else ""
+    if projected_net < 0 and flow["income_known"]:
         out.append(
             _insight(
                 "cashflow:negative-month",
                 "critical",
-                f"You're on track to spend £{abs(projected_net):,.0f} more than you earn this month",
-                f"Projected spend £{flow['projected_spend']:,.0f} against £{flow['projected_income']:,.0f} "
-                f"of income, at £{flow['daily_spend_rate']:,.0f}/day so far.",
+                f"This month is £{abs(projected_net):,.0f} short",
+                f"£{flow['income_so_far']:,.0f} has come in{salary}, against £{flow['spend_so_far']:,.0f} spent{due}.",
                 impact=abs(projected_net),
                 impact_period="month",
                 area="cashflow",
@@ -183,14 +184,14 @@ def _budget_rules(budgets: dict) -> list[dict]:
                     area="budget",
                 )
             )
-        elif over > 0 and budgets["days_elapsed"] >= 7:
+        elif over > 0:
             out.append(
                 _insight(
                     f"budget:pace:{row['category']}:{budgets['month']}",
                     "info",
-                    f"{row['category']} is pacing £{over:,.0f} over budget",
-                    f"£{row['spent']:,.0f} of £{row['limit']:,.0f} used with "
-                    f"{budgets['days_in_month'] - budgets['days_elapsed']} days to go.",
+                    f"{row['category']} will be £{over:,.0f} over budget once its regular payments go out",
+                    f"£{row['spent']:,.0f} of £{row['limit']:,.0f} spent, with "
+                    f"£{row['projected'] - row['spent']:,.0f} still due this month.",
                     impact=round(over, 2),
                     impact_period="month",
                     area="budget",
@@ -530,7 +531,19 @@ def headline(db: Session) -> dict:
     elif len(warnings) >= 3:
         status, message = "watch", f"{len(warnings)} things worth a look this month"
     elif flow["projected_net"] > 0:
-        status, message = "good", f"On track to keep £{flow['projected_net']:,.0f} this month"
+        waiting = [
+            what
+            for what, amount in (
+                ("your salary", flow["salary_due"]),
+                ("the bills still due", flow["committed_upcoming"]),
+            )
+            if amount
+        ]
+        after = f" after {' and '.join(waiting)}" if waiting else ""
+        status, message = "good", f"£{flow['projected_net']:,.0f} left this month{after}"
+    elif not flow["income_known"]:
+        due = f", with £{flow['committed_upcoming']:,.0f} of bills still due" if flow["committed_upcoming"] else ""
+        status, message = "good", f"£{flow['spend_so_far']:,.0f} spent so far this month{due}"
     else:
         status, message = "watch", "Roughly breaking even this month"
 

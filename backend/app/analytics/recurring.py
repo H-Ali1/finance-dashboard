@@ -398,7 +398,7 @@ def summary(items: list[dict]) -> dict:
 
 def recurring_keys(items: list[dict], *, include_stopped: bool = False) -> set[str]:
     """Merchant keys that bill you on a schedule — used to separate fixed
-    commitments from discretionary spending in projections and anomalies."""
+    commitments from discretionary spending, and to spot anomalies."""
     statuses = {"active", "overdue", "stopped"} if include_stopped else {"active", "overdue"}
     return {key for i in items if i["status"] in statuses for key in i.get("merchant_keys", [i["merchant_key"]])}
 

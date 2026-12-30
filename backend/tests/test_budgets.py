@@ -85,8 +85,7 @@ def test_rent_paid_on_the_first_is_not_overspending(fresh_db):
     assert rent["expected_by_now"] == 900  # it's always gone by the 2nd
     food = _row(rows, "Groceries")
     assert food["pace"] == "ahead"
-    assert food["projected"] == 160 + 200  # what's gone, plus a usual month's worth still to come
-    assert food["on_track"] is False
+    assert (food["projected"], food["on_track"]) == (160, True)  # what's spent, not a guess at the rest
 
 
 def test_months_before_a_bank_was_connected_are_not_learned_from(fresh_db):

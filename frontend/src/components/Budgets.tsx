@@ -112,7 +112,7 @@ function ThisMonth({ status, categories, onChanged }: { status: BudgetStatus; ca
   return (
     <Card
       title={`This month: ${monthLabel(status.month, true)}`}
-      hint={`Day ${status.days_elapsed} of ${status.days_in_month}. The tick on each bar is what you'd usually have spent by now, learned from your own months, so rent paid on the 1st isn't overspending.`}
+      hint={`Day ${status.days_elapsed} of ${status.days_in_month}. The tick on each bar is what you'd usually have spent by now, learned from your own months, so rent paid on the 1st isn't overspending. Heading for is what you've spent plus the regular payments still due.`}
     >
       {error && <ErrorBanner message={error} />}
       {status.budgets.length === 0 ? (

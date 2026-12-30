@@ -46,7 +46,8 @@ Assistant App.
   preview before saving
 - ✅ **Learns from your choices:** spending nothing else can place is filed
   like similar merchants you've categorised, on the box itself
-- ✅ **Cash flow:** money in against money out, and a projection for the month
+- ✅ **Cash flow:** money in against money out, and what the month leaves
+  after the bills still due
 - ✅ **Investments and net worth:** Trading 212 holdings, the pension and other
   assets, and a daily net-worth history
 - ✅ **Needs fixing:** plain-English findings, each with a pound figure attached

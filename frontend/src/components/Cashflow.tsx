@@ -2,8 +2,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Line,
-  LineChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -11,9 +9,9 @@ import {
 } from "recharts";
 
 import { useApi } from "../lib/api";
-import { dateLabel, money, moneyShort, monthLabel, percent } from "../lib/format";
+import { money, moneyShort, monthLabel, percent, projectionNote } from "../lib/format";
 import type { Cashflow as CashflowData } from "../types";
-import { Card, ChartTooltip, Empty, ErrorBanner, Legend, Loading, Stat } from "./ui";
+import { Card, ChartTooltip, ErrorBanner, Legend, Loading, Stat } from "./ui";
 
 const AXIS = { tick: { fill: "var(--text-muted)", fontSize: 11 }, tickLine: false, axisLine: { stroke: "var(--axis)" } };
 
@@ -32,8 +30,8 @@ export default function Cashflow() {
         <Stat
           label="Projected month end"
           value={money(data.projected_net, true)}
-          tone={data.projected_net >= 0 ? "up" : "down"}
-          note={`${money(data.projected_income, true)} in − ${money(data.projected_spend, true)} out`}
+          tone={data.projected_net >= 0 ? "up" : data.income_known ? "down" : undefined}
+          note={projectionNote(data)}
         />
         <Stat
           label="Savings rate"
@@ -69,7 +67,6 @@ export default function Cashflow() {
           <div>
             <div className="muted tiny">Everyday spending</div>
             <div style={{ fontSize: 19, fontWeight: 650 }}>{money(data.variable_so_far, true)}</div>
-            <div className="muted tiny">projected {money(data.projected_variable, true)}</div>
           </div>
           <div>
             <div className="muted tiny">Net so far</div>
@@ -85,8 +82,9 @@ export default function Cashflow() {
           <div className="bar-fill" style={{ width: `${progress}%`, background: "var(--series-1)" }} />
         </div>
         <div className="muted tiny" style={{ marginTop: 6 }}>
-          Projection blends your actual pace with what a typical month costs, and adds the recurring
-          payments still due — it doesn't just multiply today's spending by the days left.
+          Projected month end is the money received, plus your salary if it's still to come, less what
+          you've spent and the regular payments still due. Tutoring and other income count once they
+          arrive.
         </div>
       </Card>
 
@@ -112,74 +110,45 @@ export default function Cashflow() {
         />
       </Card>
 
-      <div className="grid cols-2">
-        <Card title="Fixed vs everyday spending" hint="Fixed = detected recurring commitments">
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={data.history} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid stroke="var(--grid)" vertical={false} />
-              <XAxis dataKey="month" {...AXIS} tickFormatter={(v) => monthLabel(v)} />
-              <YAxis {...AXIS} width={58} tickFormatter={moneyShort} />
-              <Tooltip
-                content={<ChartTooltip labelFormatter={(v) => monthLabel(v, true)} />}
-                cursor={{ fill: "var(--surface-2)" }}
-              />
-              {/* 2px surface gap between stacked segments, per the mark spec. */}
-              <Bar
-                dataKey="fixed"
-                name="Fixed"
-                stackId="spend"
-                fill="var(--series-1)"
-                stroke="var(--surface-1)"
-                strokeWidth={2}
-              />
-              <Bar
-                dataKey="variable"
-                name="Everyday"
-                stackId="spend"
-                fill="var(--series-4)"
-                stroke="var(--surface-1)"
-                strokeWidth={2}
-                radius={[4, 4, 0, 0]}
-              />
-            </BarChart>
-          </ResponsiveContainer>
-          <Legend
-            items={[
-              { label: "Fixed commitments", color: "var(--series-1)" },
-              { label: "Everyday spending", color: "var(--series-4)" },
-            ]}
-          />
-        </Card>
+      <Card title="Fixed vs everyday spending" hint="Fixed = detected recurring commitments">
+        <ResponsiveContainer width="100%" height={240}>
+          <BarChart data={data.history} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
+            <CartesianGrid stroke="var(--grid)" vertical={false} />
+            <XAxis dataKey="month" {...AXIS} tickFormatter={(v) => monthLabel(v)} />
+            <YAxis {...AXIS} width={58} tickFormatter={moneyShort} />
+            <Tooltip
+              content={<ChartTooltip labelFormatter={(v) => monthLabel(v, true)} />}
+              cursor={{ fill: "var(--surface-2)" }}
+            />
+            {/* 2px surface gap between stacked segments, per the mark spec. */}
+            <Bar
+              dataKey="fixed"
+              name="Fixed"
+              stackId="spend"
+              fill="var(--series-1)"
+              stroke="var(--surface-1)"
+              strokeWidth={2}
+            />
+            <Bar
+              dataKey="variable"
+              name="Everyday"
+              stackId="spend"
+              fill="var(--series-4)"
+              stroke="var(--surface-1)"
+              strokeWidth={2}
+              radius={[4, 4, 0, 0]}
+            />
+          </BarChart>
+        </ResponsiveContainer>
+        <Legend
+          items={[
+            { label: "Fixed commitments", color: "var(--series-1)" },
+            { label: "Everyday spending", color: "var(--series-4)" },
+          ]}
+        />
+      </Card>
 
-        <Card title="Spending pace" hint="Cumulative spend over the last 60 days">
-          {!data.burn || data.burn.length === 0 ? (
-            <Empty>No recent transactions.</Empty>
-          ) : (
-            <ResponsiveContainer width="100%" height={240}>
-              <LineChart data={data.burn} margin={{ top: 6, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid stroke="var(--grid)" vertical={false} />
-                <XAxis dataKey="date" {...AXIS} minTickGap={40} tickFormatter={(v) => dateLabel(v)} />
-                <YAxis {...AXIS} width={58} tickFormatter={moneyShort} />
-                <Tooltip
-                  content={<ChartTooltip labelFormatter={(v) => dateLabel(v, true)} />}
-                  cursor={{ stroke: "var(--axis)" }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="cumulative"
-                  name="Cumulative spend"
-                  stroke="var(--series-2)"
-                  strokeWidth={2}
-                  dot={false}
-                  activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--surface-1)" }}
-                />
-              </LineChart>
-            </ResponsiveContainer>
-          )}
-        </Card>
-      </div>
-
-      <Card title="Monthly detail" hint="Everything the projection is built from">
+      <Card title="Monthly detail" hint="What came in and went out each month">
         <div className="table-wrap">
           <table>
             <thead>

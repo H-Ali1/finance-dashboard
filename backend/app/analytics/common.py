@@ -203,25 +203,6 @@ def pct_change(current: float, previous: float) -> float | None:
     return round((current - previous) / abs(previous) * 100, 1)
 
 
-def project_month_total(spent_to_date: int, elapsed: int, total_days: int, historical_month_avg: int) -> int:
-    """Estimate a full month's total from a partial month.
-
-    Naively scaling day-2 spending by 15 says you'll spend fifteen rents this
-    month. Instead the daily rate is a blend of what you've actually done so far
-    and your historical rate, weighted by how much of the month has elapsed — so
-    early in the month history dominates, and by the end it doesn't count at all.
-    """
-    remaining = max(total_days - elapsed, 0)
-    if elapsed <= 0:
-        return historical_month_avg
-    if remaining == 0:
-        return spent_to_date
-
-    weight = elapsed / total_days
-    daily = weight * (spent_to_date / elapsed) + (1 - weight) * (historical_month_avg / total_days)
-    return int(spent_to_date + daily * remaining)
-
-
 def days_in_month(key: str) -> int:
     start, end = month_bounds(key)
     return end.day

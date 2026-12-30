@@ -69,13 +69,12 @@ export interface Cashflow {
   income_so_far: number;
   spend_so_far: number;
   net_so_far: number;
-  daily_spend_rate: number;
   fixed_so_far: number;
   variable_so_far: number;
-  projected_variable: number;
   projected_spend: number;
-  projected_income: number;
   projected_net: number;
+  salary_due: number;
+  income_known: boolean;
   committed_upcoming: number;
   upcoming: Upcoming[];
   average_income: number;
@@ -88,7 +87,6 @@ export interface Cashflow {
   typical_fixed: number;
   months_of_history: number;
   savings_rate: number | null;
-  current_savings_rate: number | null;
   liquid: number;
   runway_months: number | null;
   history: {
@@ -101,7 +99,6 @@ export interface Cashflow {
     variable: number;
     net: number;
   }[];
-  burn?: { date: string; spend: number; cumulative: number }[];
 }
 
 export interface CategoryRow {

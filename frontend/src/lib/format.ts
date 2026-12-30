@@ -15,6 +15,20 @@ export function money(value: number | null | undefined, whole = false): string {
   return (whole ? GBP_WHOLE : GBP).format(value);
 }
 
+/** The sum behind the month's projection, so it can be checked by eye. */
+export function projectionNote(flow: {
+  income_so_far: number;
+  salary_due: number;
+  spend_so_far: number;
+  committed_upcoming: number;
+}): string {
+  const salary = flow.salary_due ? ` + ${money(flow.salary_due, true)} salary due` : "";
+  return (
+    `${money(flow.income_so_far, true)} received${salary} − ${money(flow.spend_so_far, true)} spent` +
+    ` − ${money(flow.committed_upcoming, true)} bills due`
+  );
+}
+
 /** Compact form for axis ticks: £1.2k, £14k, £1.1m */
 export function moneyShort(value: number): string {
   const abs = Math.abs(value);
