@@ -3,6 +3,10 @@
 Home Assistant shows this when an update is available. Releases are added
 automatically by the CI workflow.
 
+## 1.1.10
+
+- Projection counts each bill once, and averages use full months (#28)
+
 ## 1.1.9
 
 - Monthly spending report, with checks on the totals (#19)
